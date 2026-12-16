@@ -192,14 +192,20 @@
 
   // Reads one player's page. Returns { ok, season, seasons: { "38": { "11": {rating, peak, tier} } } } or { ok: false, error }.
   // A human check that needs more than the one box (a puzzle) still stops the run: see step(). The one-box case is
-  // answered by the separate clearance extension inside the check's own frame, not from here.
+  // answered by the separate clearance extension, not from here, so when the words appear the reader gives it a moment
+  // before calling the page blocked: the box can be on screen while the press that clears it is still on its way.
   const humanCheck = () => /Human Check|Verify you are human/i.test(pageText());
+  async function waitHuman(ms) {
+    if (!humanCheck()) return true;
+    return !!(await waitFor(() => !humanCheck(), ms));
+  }
   // Tracker's own "You've Been Blocked" page (their anti-scraper layer, not Cloudflare's script page): waiting does not clear it.
   const wardenBlock = () => /You've Been Blocked|Blocked Request/i.test(String(document.title || '') + '\n' + pageText());
   const BLOCKED = { ok: false, blocked: true, error: 'Tracker asked for a human check (a CAPTCHA), so the reader stopped.' };
   async function readPlayer(wantSeasons, have = []) {
     if (!(await settleSecurity())) return { ok: false, error: 'Tracker kept showing its security check, so the page could not be read.' };
     if (wardenBlock()) return { ok: false, blocked: true, error: 'Tracker blocked the request (its "You\'ve Been Blocked" page), so the reader stopped.' };
+    if (humanCheck() && !(await waitHuman(12000))) return BLOCKED;
     const ready = await waitFor(() => humanCheck() || wardenBlock() || (!cfChecking() && (/Playlists|Playlist ?\/ ?Rank/i.test(mainText()) || /not found|could not find|private/i.test(mainText().slice(0, 600)))), 30000);
     if (humanCheck()) return BLOCKED;
     if (wardenBlock()) return { ok: false, blocked: true, error: 'Tracker blocked the request (its "You\'ve Been Blocked" page), so the reader stopped.' };
@@ -231,14 +237,14 @@
           return { ok: false, error: `Tracker does not offer season ${target}.` };
         }
         const shown = await waitFor(() => humanCheck() || (!cfChecking() && selectedSeason() === target), 8000);
-        if (humanCheck()) return BLOCKED;
+        if (humanCheck() && !(await waitHuman(12000))) return BLOCKED;
         if (cfChecking()) { await settleSecurity(); return { ok: false, error: `The page was showing Tracker's security check at season ${target}; the next run tries again.` }; }
         if (!shown) return { ok: false, error: `Could not switch to season ${target}.` };
         await sleep(1800); // let the table redraw
       }
       const readNow = () => { const d = readTableDom(); return d === null ? parseTable(mainText()) : d === 'empty' ? false : d; };
       let table = await waitFor(() => humanCheck() || (!cfChecking() && readNow()), 10000);
-      if (humanCheck()) return BLOCKED;
+      if (humanCheck() && !(await waitHuman(12000))) return BLOCKED;
       if (cfChecking()) { await settleSecurity(); return { ok: false, error: `The page was showing Tracker's security check at season ${target}; the next run tries again.` }; }
       if (!table && readTableDom() === 'empty') table = {}; // still no rows after the whole wait: nothing was played
       // a table that never came is an error, never "no ranked games that season" (that would wrongly lower a player's peak)
