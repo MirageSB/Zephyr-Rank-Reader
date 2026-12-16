@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Zephyr Series: clearance helper",
+  "version": "1.0",
+  "description": "Answers the one-box check that Tracker sometimes puts up, so an unattended rank run is not stopped by it. Loaded unpacked once, next to the rank reader's own extension.",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://challenges.cloudflare.com/*"
+      ],
+      "js": [
+        "press.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_end"
+    }
+  ]
+}

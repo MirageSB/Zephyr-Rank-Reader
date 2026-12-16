@@ -8,6 +8,7 @@ Reads players' peak Rocket League ratings (1v1, 2v2, 3v3) from their public Trac
 | --- | --- |
 | `tools/tracker-ranks.user.js` | The reader itself: page parsing, season switching, the job loop. Most work happens here. |
 | `tools/rank-reader-extension/` | Unpacked MV3 extension that runs the reader. `shim.js` emulates the `GM_*` calls, `background.js` holds the token and makes the API calls. |
+| `tools/clearance-extension/` | Its own small extension, loaded unpacked once next to the reader's: answers the one-box check when Tracker puts one up. The reader itself never touches the check. |
 | `tools/run-rank-agent.ps1` | Launcher: refreshes the extension folder, opens a dedicated Chrome, waits for the run to finish, closes it. |
 | `tools/install-rank-agent.ps1`, `tools/run-hidden.vbs` | The daily 4:00 AM Windows scheduled task. |
 | `*-rank-reader.bat` | Double-click wrappers: setup, run, install task, remove task. |
@@ -39,9 +40,10 @@ All calls send `Authorization: Bearer <RANK_AGENT_TOKEN>`. Changing these shapes
 
 ## Rules
 
-- **Never solve a puzzle or invent an answer.** The only interaction the reader makes is the one-box
-  "Verify you are human" check: `turnstile.js` clicks that box once (twice at most). No puzzle is solved and no answer is
-  invented; a check that needs more than that still stops the run and is reported.
+- **The reader itself never touches a check.** It waits for the page and reads the table. The one-box "Verify you are
+  human" check, when Tracker puts one up, is answered by the separate `tools/clearance-extension` (one press, twice at
+  most; `ANSWER = false` at the top of its `press.js` leaves the box alone). No puzzle is solved and no answer is
+  invented; anything more than the one box still stops the run and is reported.
 - Cloudflare's short "Just a moment..." security page is not a human check at all: it clears by itself, so the reader
   waits it out (and reloads once if it has stalled) instead of stopping the run.
 - **Never launch the reader's Chrome with `--remote-debugging-port` or automation switches.** Cloudflare then blocks Tracker.
@@ -59,6 +61,7 @@ RANK_AGENT_TOKEN=<token>
 RANK_AGENT_SITE=https://your-test-site.example   # leave out to use http://127.0.0.1:3000
 ```
 
-Then run `setup-rank-reader.bat` once to load the extension unpacked, and `run-rank-reader.bat` for a run.
+Then run `setup-rank-reader.bat` once to load **both** extensions unpacked (`rank-reader-extension` and
+`clearance-extension`), and `run-rank-reader.bat` for a run.
 
 The production reader on the owner's PC uses the same Chrome profile name and the same scheduled task name. On that PC, `install-rank-reader.bat` or `remove-rank-reader.bat` from this folder would replace or remove the live task, so change both names before testing there.

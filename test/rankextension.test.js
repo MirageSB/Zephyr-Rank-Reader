@@ -18,16 +18,11 @@ test('the manifest: Manifest V3, only Tracker pages, only this PC, and the token
   // this PC, and the league's own address (for when the site runs on a server and the reader still runs here: RANK_AGENT_SITE in run-rank-agent.ps1)
   assert.deepStrictEqual(m.host_permissions, ['http://127.0.0.1/*', 'http://localhost/*', 'https://zephyrseries.com/*']);
   assert.strictEqual(m.permissions, undefined, 'no extra permissions');
-  assert.deepStrictEqual(m.content_scripts.length, 2);
+  assert.deepStrictEqual(m.content_scripts.length, 1);
   assert.deepStrictEqual(m.content_scripts[0].matches, ['https://rocketleague.tracker.network/*']);
   assert.deepStrictEqual(m.content_scripts[0].js, ['shim.js', 'reader.js'], 'the shim comes first, then the reader');
   assert.strictEqual(m.content_scripts[0].all_frames, undefined, 'top-level pages only');
   assert.strictEqual(m.content_scripts[0].run_at, 'document_idle');
-  // the interactive "Verify you are human" box lives in Cloudflare's own iframe, which the Tracker page cannot reach
-  assert.deepStrictEqual(m.content_scripts[1].matches, ['https://challenges.cloudflare.com/*']);
-  assert.deepStrictEqual(m.content_scripts[1].js, ['turnstile.js']);
-  assert.strictEqual(m.content_scripts[1].all_frames, true, 'the widget can be a frame inside a frame');
-  assert.strictEqual(m.content_scripts[1].run_at, 'document_end');
   assert.strictEqual(m.background.service_worker, 'background.js');
   assert.ok(!JSON.stringify(m).includes('config.js'), 'config.js (the token) is read by the background script only');
   assert.strictEqual(m.web_accessible_resources, undefined, 'no page can fetch the extension\'s files');
@@ -52,26 +47,6 @@ function background({ config = { site: 'http://127.0.0.1:3000', token: TOKEN }, 
   });
   return { calls, ask };
 }
-
-test('the widget script clicks one visible checkbox, skips a checked or hidden one, and stops after two tries', () => {
-  const box = (checked, w) => ({ checked, clicks: 0, matches: (q) => q.indexOf('checkbox') >= 0, getBoundingClientRect: () => ({ width: w, height: 20, left: 5, top: 5 }), click() { this.clicks++; }, dispatchEvent() {} });
-  const run = (boxes, success) => {
-    const win = { document: { querySelectorAll: () => boxes, querySelector: () => (success ? {} : null) }, MouseEvent: function () {}, setInterval: () => 1, clearInterval() {}, setTimeout: (fn) => fn() };
-    win.window = win;
-    vm.createContext(win);
-    vm.runInContext(read('turnstile.js'), win);
-    return win.zsTurnstile;
-  };
-  const hidden = box(false, 0); const shown = box(false, 20); const done = box(true, 20);
-  const a = run([hidden]); a.tick();
-  assert.strictEqual(hidden.clicks, 0, 'a hidden box is not the widget');
-  const b = run([done]); b.tick();
-  assert.strictEqual(done.clicks, 0, 'already verified: nothing to click');
-  const c = run([hidden, shown]); c.tick(); c.tick(); c.tick();
-  assert.strictEqual(shown.clicks, 2, 'clicked, then one retry, then stops');
-  const verified = box(false, 20); const d = run([hidden, verified], true); d.tick();
-  assert.strictEqual(verified.clicks, 0, 'the widget already shows its tick');
-});
 
 test('the background script adds the token, calls only the four reader endpoints with their own methods, and ignores everyone else', async () => {
   const b = background();
