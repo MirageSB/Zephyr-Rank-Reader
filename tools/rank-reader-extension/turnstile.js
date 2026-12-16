@@ -13,12 +13,29 @@
     if (el.matches && el.matches('input[type="checkbox"]') && el.checked) return true;
     return !!document.querySelector('#success, .success');
   };
-  // A real-looking press at the box's centre: Turnstile listens for pointer events, not only for click().
+  // A press that looks less like a script: a short pointer path from outside the box, a random point inside it, and a brief
+  // hold between press and release. Events are still synthetic (isTrusted stays false), but the widget sees movement, not a
+  // single instant click. A run has no mouse, so this is as close as an unattended reader gets.
+  function fire(el, type, x, y) {
+    try { el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y })); } catch (e) { /* older browser */ }
+  }
   function press(el) {
     var r = el.getBoundingClientRect();
-    var o = { bubbles: true, cancelable: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
-    ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(function (t) { try { el.dispatchEvent(new MouseEvent(t, o)); } catch (e) { /* older browser */ } });
-    try { el.click(); } catch (e) { /* not clickable */ }
+    var x = r.left + r.width * (0.35 + Math.random() * 0.3);
+    var y = r.top + r.height * (0.35 + Math.random() * 0.3);
+    var x0 = r.left - 30 - Math.random() * 50, y0 = r.top - 20 - Math.random() * 30;
+    var steps = 5 + Math.floor(Math.random() * 5);
+    for (var i = 1; i <= steps; i++) {
+      var t = i / steps, ease = t * t * (3 - 2 * t);
+      fire(el, 'pointermove', x0 + (x - x0) * ease, y0 + (y - y0) * ease);
+      fire(el, 'mousemove', x0 + (x - x0) * ease, y0 + (y - y0) * ease);
+    }
+    fire(el, 'pointerover', x, y); fire(el, 'mouseover', x, y);
+    fire(el, 'pointerdown', x, y); fire(el, 'mousedown', x, y);
+    setTimeout(function () {
+      fire(el, 'pointerup', x, y); fire(el, 'mouseup', x, y);
+      try { el.click(); } catch (e) { /* not clickable */ }
+    }, 60 + Math.random() * 90);
   }
   function tick() {
     if (clicks >= MAX_CLICKS) return;

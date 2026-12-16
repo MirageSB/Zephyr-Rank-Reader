@@ -56,7 +56,7 @@ function background({ config = { site: 'http://127.0.0.1:3000', token: TOKEN }, 
 test('the widget script clicks one visible checkbox, skips a checked or hidden one, and stops after two tries', () => {
   const box = (checked, w) => ({ checked, clicks: 0, matches: (q) => q.indexOf('checkbox') >= 0, getBoundingClientRect: () => ({ width: w, height: 20, left: 5, top: 5 }), click() { this.clicks++; }, dispatchEvent() {} });
   const run = (boxes, success) => {
-    const win = { document: { querySelectorAll: () => boxes, querySelector: () => (success ? {} : null) }, MouseEvent: function () {}, setInterval: () => 1, clearInterval() {} };
+    const win = { document: { querySelectorAll: () => boxes, querySelector: () => (success ? {} : null) }, MouseEvent: function () {}, setInterval: () => 1, clearInterval() {}, setTimeout: (fn) => fn() };
     win.window = win;
     vm.createContext(win);
     vm.runInContext(read('turnstile.js'), win);
