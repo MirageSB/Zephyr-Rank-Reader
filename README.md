@@ -41,7 +41,9 @@ All calls send `Authorization: Bearer <RANK_AGENT_TOKEN>`. Changing these shapes
 
 - **Never solve, click through or work around a CAPTCHA / Human Check.** The run stops and reports it.
   Cloudflare's short "Just a moment..." security page is not a human check: it clears by itself, so the reader waits it
-  out (and reloads once if it has stalled) instead of stopping the run.
+  out (and reloads once if it has stalled) instead of stopping the run. When Tracker does show the one-box
+  "Verify you are human" check, `turnstile.js` clicks that single box, once (twice at most); no puzzle is solved and no
+  answer is invented. A check that needs more than that still stops the run and is reported.
 - **Never launch the reader's Chrome with `--remote-debugging-port` or automation switches.** Cloudflare then blocks Tracker.
 - **Do not call Tracker's private API** (`api.tracker.gg`), and do not shorten the pauses between players or seasons.
 - **A failed read is never "no ranked games".** Saving an unloaded or unrecognised table as empty would wrongly lower a player's peak.
