@@ -191,7 +191,8 @@
   }
 
   // Reads one player's page. Returns { ok, season, seasons: { "38": { "11": {rating, peak, tier} } } } or { ok: false, error }.
-  // A real human check (a CAPTCHA the reader must not answer) still stops the run (see step()).
+  // A human check that needs more than the one box (a puzzle) still stops the run: see step(). The one-box case is
+  // clicked by turnstile.js inside Cloudflare's widget frame, not from here.
   const humanCheck = () => /Human Check|Verify you are human/i.test(pageText());
   // Tracker's own "You've Been Blocked" page (their anti-scraper layer, not Cloudflare's script page): waiting does not clear it.
   const wardenBlock = () => /You've Been Blocked|Blocked Request/i.test(String(document.title || '') + '\n' + pageText());
