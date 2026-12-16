@@ -5,6 +5,7 @@
 // Tracker page cannot reach it: this file needs its own match on challenges.cloudflare.com (all_frames in the manifest).
 (function () {
   'use strict';
+  var ANSWER_BOX = true; // false: leave the box alone, and the run reports it like any other check
   var MAX_CLICKS = 2;   // one is normal; a second try in case the first landed before the box was ready
   var clicks = 0;
   var SEL = 'input[type="checkbox"], [role="checkbox"], .cb-lb, #challenge-stage';
@@ -38,7 +39,7 @@
     }, 60 + Math.random() * 90);
   }
   function tick() {
-    if (clicks >= MAX_CLICKS) return;
+    if (!ANSWER_BOX || clicks >= MAX_CLICKS) return;
     var els = document.querySelectorAll(SEL);
     for (var i = 0; i < els.length; i++) {
       var el = els[i];

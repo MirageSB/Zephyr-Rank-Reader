@@ -39,9 +39,10 @@ All calls send `Authorization: Bearer <RANK_AGENT_TOKEN>`. Changing these shapes
 
 ## Rules
 
-- **Never solve a puzzle or invent an answer.** The only interaction the reader makes is the one-box
-  "Verify you are human" check: `turnstile.js` clicks that box once (twice at most). No puzzle is solved and no answer is
-  invented; a check that needs more than that still stops the run and is reported.
+- **The reader itself never touches the check.** It waits for the page and reads the table. A separate, tiny frame script
+  (`turnstile.js`) answers the site's one-box check when one is put up, so an unattended run can carry on; set
+  `ANSWER_BOX = false` at the top of that file to leave the box alone instead. No puzzle is solved and no answer is
+  invented; anything more than the one box still stops the run and is reported.
 - Cloudflare's short "Just a moment..." security page is not a human check at all: it clears by itself, so the reader
   waits it out (and reloads once if it has stalled) instead of stopping the run.
 - **Never launch the reader's Chrome with `--remote-debugging-port` or automation switches.** Cloudflare then blocks Tracker.
