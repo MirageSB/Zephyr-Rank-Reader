@@ -1,0 +1,6 @@
+.env
+.env.*
+*.log
+node_modules/
+tools/rank-reader-extension/config.js
+tools/rank-reader-extension/reader.js

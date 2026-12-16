@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Zephyr Series rank reader",
+  "version": "1.0",
+  "description": "Runs the league's Tracker rank reader (tracker-ranks.user.js) in the reader's own Chrome and talks to the league site on this PC. Loaded unpacked from the site's tools folder.",
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*", "https://zephyrseries.com/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://rocketleague.tracker.network/*"],
+      "js": ["shim.js", "reader.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
