@@ -48,7 +48,6 @@ function Get-StartUrl([int]$seconds) {
   return 'data:text/html;charset=utf-8,' + [Uri]::EscapeDataString($page)
 }
 $extDir = Join-Path $PSScriptRoot 'rank-reader-extension'
-$helperDir = Join-Path $PSScriptRoot 'clearance-extension'
 
 function Write-Log([string]$text) {
   $line = '[{0}] {1}' -f (Get-Date -Format 'ddd MM/dd/yyyy HH:mm:ss'), $text
@@ -170,7 +169,7 @@ $common = @(
 if ($DryRun) {
   Write-Output "Chrome:   $chrome"
   Write-Output "Profile:  $profileDir"
-  if ($Setup) { Write-Output "Opens:    $setupUrl  (load these folders with Load unpacked: $extDir ; $helperDir)" }
+  if ($Setup) { Write-Output "Opens:    $setupUrl  (load this folder with Load unpacked: $extDir)" }
   else { Write-Output "Opens:    a start page that waits $WarmUpSeconds s, then goes to $runUrl" }
   Write-Output "Common flags: $($common -join ' ')"
   Write-Output ("Token in .env: {0}   Site: {1}" -f [bool]$token, $siteBase)
@@ -198,7 +197,7 @@ if ($open.Count) {
 if ($Setup) {
   Update-Extension
   try { Set-Clipboard -Value $extDir } catch { } # so the folder can be pasted into Chrome's folder dialog
-  Write-Log ('Opening the reader''s Chrome for setup. Turn on Developer mode, press Load unpacked twice, choosing: {0} and {1} (the reader folder is on the clipboard)' -f $extDir, $helperDir)
+  Write-Log ('Opening the reader''s Chrome for setup. Turn on Developer mode, press Load unpacked and choose: {0} (the path is on the clipboard)' -f $extDir)
   Start-Process -FilePath $chrome -ArgumentList ($common + @('--window-size=1280,900', $setupUrl))
   exit 0
 }

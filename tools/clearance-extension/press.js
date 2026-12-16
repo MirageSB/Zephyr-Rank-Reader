@@ -1,50 +1,68 @@
-// Runs inside the check's own frame (challenges.cloudflare.com), which the rank reader's extension cannot reach from the
-// Tracker page. It answers the one-box check when one is put up: a single press on that box, no puzzle solved and no answer
-// invented. A separate extension on purpose, so the rank reader itself never touches the check.
+// Runs on Tracker pages. It finds the check's card, and asks the background to put one real press on the box inside it.
+// It never reads the check's answer and never fills anything in: the press only opens the box, Cloudflare does the rest.
 (function () {
   'use strict';
-  var ANSWER = true;    // false: leave the box alone, and a run reports it like any other check
-  var MAX_CLICKS = 2;   // one is normal; a second try in case the first landed before the box was ready
-  var clicks = 0;
-  var SEL = 'input[type="checkbox"], [role="checkbox"], .cb-lb, #challenge-stage';
-  var visible = function (el) { var r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4; };
-  var solved = function (el) {
-    if (el.matches && el.matches('input[type="checkbox"]') && el.checked) return true;
-    return !!document.querySelector('#success, .success');
+  var ANSWER = true;        // false: leave the box alone, and a run reports the check like any other
+  var MAX_PRESSES = 4;      // one is normal; the rest cover presses that land before the card is really there
+  var presses = 0;
+  var lastPress = 0;
+  var lastRect = null;
+
+  var text = function () { return (document.body && document.body.innerText) || ''; };
+  var fields = function () { return Array.prototype.slice.call(document.querySelectorAll('input[name="cf-turnstile-response"]')); };
+  // The first card still waiting for an answer (a page can hold more than one, e.g. an inline demo beside the real check).
+  var waiting = function () {
+    var a = fields();
+    for (var i = 0; i < a.length; i++) if (!a[i].value) return a[i];
+    return null;
   };
-  // A press that looks less like a script: a short pointer path from outside the box, a random point inside it, and a brief
-  // hold between press and release. Events are still synthetic (isTrusted stays false) - a run has no mouse.
-  function fire(el, type, x, y) {
-    try { el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y })); } catch (e) { /* older browser */ }
-  }
-  function press(el) {
-    var r = el.getBoundingClientRect();
-    var x = r.left + r.width * (0.35 + Math.random() * 0.3);
-    var y = r.top + r.height * (0.35 + Math.random() * 0.3);
-    var x0 = r.left - 30 - Math.random() * 50, y0 = r.top - 20 - Math.random() * 30;
-    var steps = 5 + Math.floor(Math.random() * 5);
-    for (var i = 1; i <= steps; i++) {
-      var t = i / steps, ease = t * t * (3 - 2 * t);
-      fire(el, 'pointermove', x0 + (x - x0) * ease, y0 + (y - y0) * ease);
-      fire(el, 'mousemove', x0 + (x - x0) * ease, y0 + (y - y0) * ease);
+  // Either a response field is still empty, or the card says so (the card draws inside a closed shadow root, where the
+  // page's innerText cannot see the words).
+  var pending = function () {
+    if (fields().length) return !!waiting();
+    return /Verify you are human|Checking your Browser|Performing security verification/i.test(text());
+  };
+  // The box's card: either the check's own frame, or the element that holds its response field (the page draws the card
+  // itself, inside a closed shadow root, so the card's rectangle is all there is to go on).
+  function card() {
+    var f = document.querySelector('iframe[src*="challenges.cloudflare.com"]');
+    if (f) { var r = f.getBoundingClientRect(); if (r.width > 40 && r.height > 20) return r; }
+    // The response field sits inside the card, sometimes a few wrappers deep: take the first ancestor that is card-sized.
+    var e = waiting();
+    while (e && e.getBoundingClientRect) {
+      var b = e.getBoundingClientRect();
+      if (b.width > 250 && b.height > 60 && b.top > 0) return b;
+      e = e.parentElement;
     }
-    fire(el, 'pointerover', x, y); fire(el, 'mouseover', x, y);
-    fire(el, 'pointerdown', x, y); fire(el, 'mousedown', x, y);
-    setTimeout(function () {
-      fire(el, 'pointerup', x, y); fire(el, 'mouseup', x, y);
-      try { el.click(); } catch (e) { /* not clickable */ }
-    }, 60 + Math.random() * 90);
+    return null;
   }
   function tick() {
-    if (!ANSWER || clicks >= MAX_CLICKS) return;
-    var els = document.querySelectorAll(SEL);
-    for (var i = 0; i < els.length; i++) {
-      var el = els[i];
-      if (visible(el) && !solved(el)) { press(el); clicks++; return; }
-    }
+    if (!ANSWER || presses >= MAX_PRESSES || !pending()) return;
+    if (Date.now() - lastPress < 3000) return;
+    var r = card();
+    if (!r) { lastRect = null; return; }
+    // Only press once the card has stopped moving: a press during the fade-in lands on a box that is not answering yet.
+    var same = lastRect && Math.abs(r.left - lastRect.left) < 2 && Math.abs(r.top - lastRect.top) < 2 &&
+               Math.abs(r.width - lastRect.width) < 2 && Math.abs(r.height - lastRect.height) < 2;
+    lastRect = { left: r.left, top: r.top, width: r.width, height: r.height };
+    if (!same) return;
+    // Measured on a forced-interactive widget: the box sits about 20 px in from the left, 45 px down from the top of a
+    // 320x91 card. A press at the card's left edge would miss, so aim at the box.
+    // A 2x2 grid over where the box sits in the card, so a few pixels of drift do not miss it. Measured on a real
+    // forced-interactive widget: the box occupies roughly x +12..+32, y +33..+57 of the 320x91 card.
+    var pts = [[18, 40], [28, 40], [18, 50], [28, 50]].map(function (o) {
+      return { x: r.left + o[0], y: r.top + Math.min(o[1], r.height - 8) };
+    });
+    lastPress = Date.now();
+    presses++;
+    try {
+      chrome.runtime.sendMessage({ zs: 'zs-clearance', press: true, points: pts }, function (r) {
+        try { document.documentElement.dataset.zsClearance = (r && r.ok) ? 'pressed' : 'failed'; } catch (e) {}
+      });
+    } catch (e) { /* extension reloaded */ }
   }
-  window.zsClearance = { tick: tick };
-  tick();
+  if (window.zsClearanceTest) { window.zsClearance = { tick: tick }; }
+  tick();   // the card is often already there when this runs
   var n = 0;
-  var iv = setInterval(function () { tick(); if (++n >= 25) clearInterval(iv); }, 800); // the box can render late
+  var iv = setInterval(function () { tick(); if (++n >= 40) clearInterval(iv); }, 800);   // the card can take a while
 })();

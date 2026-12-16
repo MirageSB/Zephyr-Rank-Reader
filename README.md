@@ -61,7 +61,6 @@ RANK_AGENT_TOKEN=<token>
 RANK_AGENT_SITE=https://your-test-site.example   # leave out to use http://127.0.0.1:3000
 ```
 
-Then run `setup-rank-reader.bat` once to load **both** extensions unpacked (`rank-reader-extension` and
-`clearance-extension`), and `run-rank-reader.bat` for a run.
+Then run `setup-rank-reader.bat` once to load the extension unpacked, and `run-rank-reader.bat` for a run.
 
 The production reader on the owner's PC uses the same Chrome profile name and the same scheduled task name. On that PC, `install-rank-reader.bat` or `remove-rank-reader.bat` from this folder would replace or remove the live task, so change both names before testing there.
