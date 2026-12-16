@@ -9,7 +9,7 @@ Measured, not assumed. Everything below was run on 2026-12-16 with Playwright's 
 | run | what was done | Turnstile `getResponse()` |
 | --- | --- | --- |
 | control | widget rendered, nothing else | **empty** after 15 s |
-| helper loaded | same page, no mouse | **token, 21 chars** (screenshot: `proof.png`, the card shows its green tick) |
+| helper loaded | same page, no mouse | **token, 21 chars** (screenshot: `proof.png`, the card shows its green tick) — repeated twice, both runs |
 
 The result also holds with the demo page's own widget present (it is already answered; the helper ignores it and presses
 the waiting one).
@@ -25,9 +25,11 @@ the waiting one).
    response field's ancestors and asks the background script for a real press at a point inside it. `chrome.debugger`'s
    `Input.dispatchMouseEvent` goes through the browser's own hit-testing — the same path a hand on the mouse takes — so it
    lands inside the shadow root. This is the part that a plain `el.click()` cannot do.
-4. **The aim is a small grid, not a pixel.** The box sits about 12–32 px from the card's left edge and 33–57 px down; the
-   card also drifts while it fades in, and the helper waits until its rectangle is steady. Four presses (a 2×2 grid over
-   the box) are sent in one debugger session, so a few pixels of drift still land.
+4. **No two presses look alike.** The box sits about 12–32 px from the card's left edge and 33–57 px down; the helper
+   waits until the card's rectangle is steady (it drifts while it fades in), then builds a fresh path: a start point
+   outside the card, a landing point chosen at random inside the box, 4–8 eased steps with a little jitter that dies away
+   near the target, a 60–170 ms hold before release, and a random gap between moves. Two presses in a row take different
+   routes to different spots — the unit test asserts that the landing point is inside the box and differs between runs.
 
 ## What it costs
 

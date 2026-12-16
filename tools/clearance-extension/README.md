@@ -16,9 +16,10 @@ To stop it working, remove it there or set `ANSWER = false` at the top of `press
 
 - One content script on `https://rocketleague.tracker.network/*`, one permission (`debugger`), no storage, no host access.
 - Looks for a waiting check (`input[name="cf-turnstile-response"]` with no value, or the card's own words), waits until its
-  card is steady, and asks the background for one real press inside it — a 2×2 grid over the box, because the box hides in
-  a closed shadow root where the page cannot click it.
-- At most four presses, spaced out; nothing happens when the check is already answered or a page shows no check.
+  card is steady, then asks the background to follow a freshly built path to a random point inside the box and press there.
+  The box hides in a closed shadow root, where the page cannot click it, so the press has to be sent as real input.
+- At most three presses, spaced out, each by a different route; nothing happens when the check is already answered or a
+  page shows no check.
 
 No puzzle is solved and no answer is invented: Cloudflare's own script still verifies. This only supplies the press.
 

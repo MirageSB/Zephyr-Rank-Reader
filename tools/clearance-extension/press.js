@@ -1,9 +1,10 @@
-// Runs on Tracker pages. It finds the check's card, and asks the background to put one real press on the box inside it.
-// It never reads the check's answer and never fills anything in: the press only opens the box, Cloudflare does the rest.
+// Runs on Tracker pages. It finds the check's card, picks a path a hand could have taken, and asks the background to
+// follow it and press once. It never reads the check's answer and never fills anything in: the press only opens the box,
+// Cloudflare does the rest.
 (function () {
   'use strict';
   var ANSWER = true;        // false: leave the box alone, and a run reports the check like any other
-  var MAX_PRESSES = 4;      // one is normal; the rest cover presses that land before the card is really there
+  var MAX_PRESSES = 3;      // each press is a different path to a different point; a few tries cover a card that moved
   var presses = 0;
   var lastPress = 0;
   var lastRect = null;
@@ -22,12 +23,11 @@
     if (fields().length) return !!waiting();
     return /Verify you are human|Checking your Browser|Performing security verification/i.test(text());
   };
-  // The box's card: either the check's own frame, or the element that holds its response field (the page draws the card
-  // itself, inside a closed shadow root, so the card's rectangle is all there is to go on).
+
+  // The box's card: either the check's own frame, or an ancestor of its response field that is card-sized.
   function card() {
     var f = document.querySelector('iframe[src*="challenges.cloudflare.com"]');
     if (f) { var r = f.getBoundingClientRect(); if (r.width > 40 && r.height > 20) return r; }
-    // The response field sits inside the card, sometimes a few wrappers deep: take the first ancestor that is card-sized.
     var e = waiting();
     while (e && e.getBoundingClientRect) {
       var b = e.getBoundingClientRect();
@@ -36,6 +36,27 @@
     }
     return null;
   }
+
+  // A path from somewhere outside the card to a random point inside the box, curved by an ease and roughened with a little
+  // jitter. Both ends move every time, so two presses never look the same.
+  function path(r) {
+    var endX = r.left + 12 + Math.random() * 20;                 // inside the box: x +12..+32 of the card
+    var endY = r.top + 33 + Math.random() * 24;                  // inside the box: y +33..+57
+    var startX = r.left - 30 - Math.random() * 90;
+    var startY = r.top - 20 + Math.random() * (r.height + 40);
+    var steps = 4 + Math.floor(Math.random() * 5);
+    var pts = [];
+    for (var i = 1; i <= steps; i++) {
+      var t = i / steps, ease = t * t * (3 - 2 * t);
+      var settle = 1 - ease;                                     // jitter falls away near the box
+      pts.push({
+        x: startX + (endX - startX) * ease + (Math.random() - 0.5) * 8 * settle,
+        y: startY + (endY - startY) * ease + (Math.random() - 0.5) * 8 * settle
+      });
+    }
+    return pts;
+  }
+
   function tick() {
     if (!ANSWER || presses >= MAX_PRESSES || !pending()) return;
     if (Date.now() - lastPress < 3000) return;
@@ -46,21 +67,16 @@
                Math.abs(r.width - lastRect.width) < 2 && Math.abs(r.height - lastRect.height) < 2;
     lastRect = { left: r.left, top: r.top, width: r.width, height: r.height };
     if (!same) return;
-    // Measured on a forced-interactive widget: the box sits about 20 px in from the left, 45 px down from the top of a
-    // 320x91 card. A press at the card's left edge would miss, so aim at the box.
-    // A 2x2 grid over where the box sits in the card, so a few pixels of drift do not miss it. Measured on a real
-    // forced-interactive widget: the box occupies roughly x +12..+32, y +33..+57 of the 320x91 card.
-    var pts = [[18, 40], [28, 40], [18, 50], [28, 50]].map(function (o) {
-      return { x: r.left + o[0], y: r.top + Math.min(o[1], r.height - 8) };
-    });
+    var pts = path(r);
     lastPress = Date.now();
     presses++;
     try {
-      chrome.runtime.sendMessage({ zs: 'zs-clearance', press: true, points: pts }, function (r) {
-        try { document.documentElement.dataset.zsClearance = (r && r.ok) ? 'pressed' : 'failed'; } catch (e) {}
+      chrome.runtime.sendMessage({ zs: 'zs-clearance', press: true, points: pts }, function (res) {
+        try { document.documentElement.dataset.zsClearance = (res && res.ok) ? 'pressed' : 'failed'; } catch (e) {}
       });
     } catch (e) { /* extension reloaded */ }
   }
+
   if (window.zsClearanceTest) { window.zsClearance = { tick: tick }; }
   tick();   // the card is often already there when this runs
   var n = 0;

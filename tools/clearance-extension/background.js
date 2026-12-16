@@ -1,4 +1,4 @@
-// Supplies one real mouse press at coordinates the page-side script has measured.
+// Supplies one real mouse press along the path the page-side script has chosen.
 //
 // Why a press through the debugger rather than element.click(): the check draws itself inside a closed shadow root, so the
 // page cannot see the box, and a click() on the box's host does not reach into it. A press sent as input goes through the
@@ -19,22 +19,28 @@ function send(target, type, x, y, extra) {
   });
 }
 
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
 function press(tabId, pts) {
   var target = { tabId: tabId };
-  var chain = Promise.resolve();
+  var last = pts[pts.length - 1];
+  var lx = Math.round(last.x), ly = Math.round(last.y);
   return new Promise(function (resolve) {
     chrome.debugger.attach(target, '1.3', function () {
       if (chrome.runtime.lastError) { resolve(false); return; }   // already attached, or no tab: try again next tick
+      var chain = Promise.resolve();
+      // Travel to the box first, a few pixels at a time, with a human-ish gap between moves.
       pts.forEach(function (pt) {
         var x = Math.round(pt.x), y = Math.round(pt.y);
         chain = chain
           .then(function () { return send(target, 'mouseMoved', x, y, { button: 'none', buttons: 0, clickCount: 0, pointerType: 'mouse' }); })
-          .then(function () { return send(target, 'mousePressed', x, y, { buttons: 1, pointerType: 'mouse' }); })
-          .then(function () { return new Promise(function (r) { setTimeout(r, 70); }); })
-          .then(function () { return send(target, 'mouseReleased', x, y, { buttons: 0, pointerType: 'mouse' }); })
-          .then(function () { return new Promise(function (r) { setTimeout(r, 140); }); });
+          .then(function () { return wait(12 + Math.random() * 28); });
       });
-      chain.then(function () { chrome.debugger.detach(target, function () { resolve(true); }); });
+      chain
+        .then(function () { return send(target, 'mousePressed', lx, ly, { buttons: 1, pointerType: 'mouse' }); })
+        .then(function () { return wait(60 + Math.random() * 110); })   // a hand does not release instantly
+        .then(function () { return send(target, 'mouseReleased', lx, ly, { buttons: 0, pointerType: 'mouse' }); })
+        .then(function () { chrome.debugger.detach(target, function () { resolve(true); }); });
     });
   });
 }

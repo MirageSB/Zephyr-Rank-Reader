@@ -45,8 +45,9 @@ test('the background sends a moved, pressed, released sequence and detaches agai
     assert.strictEqual(keep, true, 'the answer comes later');
   });
   assert.strictEqual(reply.ok, true);
-  assert.deepStrictEqual(sent.map((s) => s[1]), ['mouseMoved', 'mousePressed', 'mouseReleased', 'mouseMoved', 'mousePressed', 'mouseReleased']);
-  assert.deepStrictEqual([sent[1][2], sent[1][3]], [120, 246], 'whole pixels, first point');
+  assert.deepStrictEqual(sent.map((s) => s[1]), ['mouseMoved', 'mouseMoved', 'mousePressed', 'mouseReleased'], 'travel, then one press');
+  assert.deepStrictEqual([sent[0][2], sent[0][3]], [120, 246], 'whole pixels, first step');
+  assert.deepStrictEqual([sent[2][2], sent[2][3]], [130, 245], 'the press lands on the last point of the path');
   assert.ok(detached, 'the debugger is let go again');
 });
 
@@ -76,9 +77,16 @@ test('it presses once per tick at most twice, only while the check is pending, a
   pending.tick();   // the card has to be still for one tick before it is pressed
   assert.strictEqual(pending.press.length, 1, 'one press once the card is steady');
   const p0 = pending.press[0];
-  assert.deepStrictEqual([Math.round(p0.points[0].x), Math.round(p0.points[0].y)], [118, 240], 'first point of the grid over the box');
-  assert.strictEqual(p0.points.length, 4, 'a 2x2 grid');
+  const pts = p0.points;
+  assert.ok(pts.length >= 4 && pts.length <= 8, 'a short path, not a jump');
+  const end = pts[pts.length - 1];
+  assert.ok(end.x > 112 && end.x < 132 && end.y > 233 && end.y < 257, 'lands inside the box, not on a fixed spot');
   assert.strictEqual(p0.zs, 'zs-clearance');
+
+  assert.deepStrictEqual(pending.press.length, 1, 'one press per card fit');
+  const other = run({ text: 'Verify you are human' }); other.tick(); other.tick();
+  const a = pending.press[0].points.slice(-1)[0], b = other.press[0].points.slice(-1)[0];
+  assert.ok(Math.abs(a.x - b.x) > 0.001 || Math.abs(a.y - b.y) > 0.001, 'a different landing point every time');
 
   const answered = run({ token: 'XXXX.DUMMY.TOKEN.XXXX' }); answered.tick(); answered.tick();
   assert.strictEqual(answered.press.length, 0, 'already answered: hands off');
