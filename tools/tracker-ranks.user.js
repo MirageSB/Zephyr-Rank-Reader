@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Zephyr Series: read Tracker ranks
 // @namespace    zephyr-series
-// @version      2.5
+// @version      2.6
 // @description  For league staff: reads each player's peak ratings (1s, 2s, 3s) from their Rocket League Tracker page, one player at a time with pauses. Manual mode: copy the results into the league site. Automatic mode: asks the league site who is due and sends each result back by itself.
 // @match        https://rocketleague.tracker.network/*
 // @grant        GM_xmlhttpRequest
@@ -175,13 +175,34 @@
     return true;
   }
 
+  // Cloudflare's own short "Just a moment..." page. It is NOT a human check: its script runs by itself and lets the page through
+  // (usually in a few seconds), so the reader may wait for it instead of stopping the run. It shows up on a normal Chrome when the
+  // profile has no fresh clearance cookie yet, which is the first page of every daily run. Waiting for it is not "solving" it.
+  const CF_PAGE = /Just a moment|Attention Required|Checking your browser|Performing security verification|Verifying you are human|Enable JavaScript and cookies to continue|review the security of your connection/i;
+  const pageText = () => (document.body && document.body.innerText) || '';
+  const cfChecking = () => CF_PAGE.test(String(document.title || '') + '\n' + pageText());
+  // Waits out that page. A challenge that has stalled does not always retry itself, so after a long wait it reloads once (the job in
+  // localStorage carries on: this script starts again on the reloaded page and moves to the next player). true when it is past it.
+  async function settleSecurity(ms = 20000) {
+    if (!cfChecking()) return true;
+    if (await waitFor(() => !cfChecking(), ms)) return true;
+    try { location.reload(); } catch { /* not allowed: report below */ }
+    return false;
+  }
+
   // Reads one player's page. Returns { ok, season, seasons: { "38": { "11": {rating, peak, tier} } } } or { ok: false, error }.
-  // Tracker's Cloudflare "Human Check" (a CAPTCHA). The reader never tries to get past it: it stops the run (see run()).
-  const humanCheck = () => /Human Check|Verify you are human/i.test((document.body && document.body.innerText) || '');
+  // A real human check (a CAPTCHA the reader must not answer) still stops the run (see step()).
+  const humanCheck = () => /Human Check|Verify you are human/i.test(pageText());
+  // Tracker's own "You've Been Blocked" page (their anti-scraper layer, not Cloudflare's script page): waiting does not clear it.
+  const wardenBlock = () => /You've Been Blocked|Blocked Request/i.test(String(document.title || '') + '\n' + pageText());
   const BLOCKED = { ok: false, blocked: true, error: 'Tracker asked for a human check (a CAPTCHA), so the reader stopped.' };
   async function readPlayer(wantSeasons, have = []) {
-    const ready = await waitFor(() => humanCheck() || /Playlists|Playlist ?\/ ?Rank/i.test(mainText()) || /not found|could not find|private/i.test(mainText().slice(0, 600)), 30000);
+    if (!(await settleSecurity())) return { ok: false, error: 'Tracker kept showing its security check, so the page could not be read.' };
+    if (wardenBlock()) return { ok: false, blocked: true, error: 'Tracker blocked the request (its "You\'ve Been Blocked" page), so the reader stopped.' };
+    const ready = await waitFor(() => humanCheck() || wardenBlock() || (!cfChecking() && (/Playlists|Playlist ?\/ ?Rank/i.test(mainText()) || /not found|could not find|private/i.test(mainText().slice(0, 600)))), 30000);
     if (humanCheck()) return BLOCKED;
+    if (wardenBlock()) return { ok: false, blocked: true, error: 'Tracker blocked the request (its "You\'ve Been Blocked" page), so the reader stopped.' };
+    if (!ready && cfChecking()) return { ok: false, error: 'Tracker kept showing its security check, so the page could not be read.' };
     if (!ready) return { ok: false, error: 'The page did not load (Tracker may be showing a check, or blocking).' };
     if (!/Playlists|Playlist ?\/ ?Rank/i.test(mainText())) return { ok: false, error: 'Tracker has no public profile here.' };
     const listShown = () => /Playlist ?\/ ?Rank/i.test(mainText());
@@ -208,14 +229,16 @@
           if (offeredSeasons().some((n) => n < target)) { seasons[target] = {}; continue; }
           return { ok: false, error: `Tracker does not offer season ${target}.` };
         }
-        const shown = await waitFor(() => humanCheck() || selectedSeason() === target, 8000);
+        const shown = await waitFor(() => humanCheck() || (!cfChecking() && selectedSeason() === target), 8000);
         if (humanCheck()) return BLOCKED;
+        if (cfChecking()) { await settleSecurity(); return { ok: false, error: `The page was showing Tracker's security check at season ${target}; the next run tries again.` }; }
         if (!shown) return { ok: false, error: `Could not switch to season ${target}.` };
         await sleep(1800); // let the table redraw
       }
       const readNow = () => { const d = readTableDom(); return d === null ? parseTable(mainText()) : d === 'empty' ? false : d; };
-      let table = await waitFor(() => humanCheck() || readNow(), 10000);
+      let table = await waitFor(() => humanCheck() || (!cfChecking() && readNow()), 10000);
       if (humanCheck()) return BLOCKED;
+      if (cfChecking()) { await settleSecurity(); return { ok: false, error: `The page was showing Tracker's security check at season ${target}; the next run tries again.` }; }
       if (!table && readTableDom() === 'empty') table = {}; // still no rows after the whole wait: nothing was played
       // a table that never came is an error, never "no ranked games that season" (that would wrongly lower a player's peak)
       if (!table) return { ok: false, error: `The season ${target} table did not load, or Tracker changed its layout.` };
@@ -235,7 +258,7 @@
   const sameProfile = (a, b) => { const x = profileOf(a); const y = profileOf(b); return !!x && !!y && x.platform === y.platform && x.name === y.name; };
   const parseLinks = (text) => [...new Set(String(text).split(/\s+/).filter((l) => /^https:\/\/rocketleague\.tracker\.network\/rocket-league\/profile\/[a-z]+\/[^/?#\s]+/i.test(l)))];
 
-  if (window.zsRankTest) { window.zsRank = { parseTable, readPlayer, profileOf, sameProfile, parseLinks }; return; }
+  if (window.zsRankTest) { window.zsRank = { parseTable, readPlayer, profileOf, sameProfile, parseLinks, cfChecking, settleSecurity }; return; }
 
   // The script is allowed on the whole Tracker site (so Chrome's page matching can never be the reason it does not run),
   // but only shows its panel on a player's page, or on the page the daily run opens (its address ends in #zs-auto).
@@ -368,6 +391,9 @@
   async function startAuto() {
     // The #zs-auto page only loads when a run begins (the script moves between players with no #zs-auto in the address), so
     // anything left over from an earlier run, for example one whose window was closed half way, is dead: start afresh.
+    status.textContent = 'Automatic run: waiting for Tracker…';
+    // A fresh daily run usually meets Cloudflare's "Just a moment..." page on its first load: wait it out (never click it).
+    await settleSecurity();
     status.textContent = 'Automatic run: asking the league site who is due…';
     // Tracker's home page says when the season ends ("Season Ends 23d 15h"). The league site uses it to keep its table of Rocket League
     // season dates right. The box fills in a moment after the page loads; if it never shows, the run goes ahead without it.
