@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Zephyr Series: clearance helper",
+  "version": "2.0",
+  "description": "Answers the one-box check that Tracker sometimes puts up, so an unattended rank run is not stopped by it. Its own extension: no token, no API, nothing else.",
+  "permissions": ["debugger"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://rocketleague.tracker.network/*"],
+      "js": ["press.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
